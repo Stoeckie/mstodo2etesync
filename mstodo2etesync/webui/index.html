@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>mstodo2etesync</title>
+<link rel="icon" href="static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/style.css">
+<script src="static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="static/icon.svg" alt="" width="28" height="28"><span>mstodo2etesync</span></div>
+  <label class="lang"><span class="sr" data-i18n="lang">Language</span>
+    <select id="lang"><option value="en">English</option><option value="nl">Nederlands</option></select>
+  </label>
+</header>
+
+<div id="jobbar" class="jobbar" hidden>
+  <span class="spinner" aria-hidden="true"></span><span id="jobtext"></span>
+  <progress id="jobprogress" max="1" value="0" hidden></progress>
+</div>
+
+<main id="nosession" class="plain" hidden>
+  <h1 data-i18n="nosession.title">Open the address with the key</h1>
+  <p data-i18n="nosession.text">This page needs the address that <code>mstodo2etesync web</code> printed when it started (it contains a secret key). Open that address once; the key is then exchanged for a cookie and removed from the address bar.</p>
+</main>
+
+<main id="app" hidden>
+  <p id="configerror" class="msg bad" hidden></p>
+
+  <details class="part" id="part-migrate" open>
+  <summary><span class="ptitle" data-i18n="part.migrate">Migration</span>
+    <span class="psub" data-i18n="part.migrate.sub">Microsoft To Do to EteSync, in 7 steps</span></summary>
+  <p class="intro" data-i18n="intro">Copies your Microsoft To Do lists, tasks and attachments to EteSync. Microsoft To Do is only read, never changed. Nothing is written to EteSync before you run a dry run and then press Apply; a backup is made first.</p>
+
+  <section class="card" id="s1">
+    <h2><span class="num">1</span><span data-i18n="s1.title">Settings</span></h2>
+    <p class="help"><span data-i18n="s1.help">You need a Microsoft Entra app registration of your own (free, about five minutes). Its Application (client) ID goes here.</span>
+      <a href="help#register-an-app-in-microsoft-entra-once" target="_blank" rel="noopener noreferrer" data-i18n="s1.helplink">How to register the app (README)</a></p>
+    <form id="settings" autocomplete="off">
+      <label><span data-i18n="f.client_id">Microsoft client id</span>
+        <input name="client_id" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false" autocapitalize="off"></label>
+      <label><span data-i18n="f.tenant">Microsoft tenant</span>
+        <input name="tenant" placeholder="common" spellcheck="false" autocapitalize="off">
+        <small data-i18n="f.tenant.help">common (personal and work accounts), consumers (personal only), organizations, or your tenant id</small></label>
+      <label><span data-i18n="f.etesync_server">EteSync server</span>
+        <input name="etesync_server" type="url" spellcheck="false" autocapitalize="off"></label>
+      <label><span data-i18n="f.etesync_user">EteSync user name</span>
+        <input name="etesync_user" spellcheck="false" autocapitalize="off"></label>
+      <label><span data-i18n="f.timezone">Time zone</span>
+        <input name="timezone" placeholder="Europe/Amsterdam" spellcheck="false" autocapitalize="off">
+        <small data-i18n="f.timezone.help">Your time zone, for To Do due dates. Empty: the system's.</small></label>
+      <div class="row">
+        <button type="submit" class="primary" data-i18n="s1.save">Save settings</button>
+        <span id="settingsmsg" class="msg" role="status"></span>
+      </div>
+      <p class="note"><span data-i18n="s1.file">Saved in</span> <code id="configpath"></code>. <span data-i18n="s1.nopw">Passwords are never saved.</span></p>
+    </form>
+  </section>
+
+  <section class="card" id="s2">
+    <h2><span class="num">2</span><span data-i18n="s2.title">Microsoft sign-in</span></h2>
+    <p id="signinstatus" class="status" role="status"></p>
+    <div id="codebox" class="codebox" hidden>
+      <p data-i18n="s2.instructions">Open the Microsoft page, enter this code (capitals or not, without the space) and sign in:</p>
+      <div class="coderow"><output id="usercode" class="usercode"></output>
+        <button type="button" id="copycode" data-i18n="s2.copy">Copy</button></div>
+      <p><a id="devicelink" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer" class="button primary" data-i18n="s2.copyopen">Copy code and open Microsoft</a></p>
+      <p id="copymsg" class="status" role="status"></p>
+      <p class="note" id="devicehost">microsoft.com/devicelogin</p>
+      <p class="note" data-i18n="s2.waiting">Waiting for you to sign in. This page updates by itself.</p>
+    </div>
+    <div class="row">
+      <button type="button" id="signin" class="primary" data-i18n="s2.signin">Sign in</button>
+      <button type="button" id="signout" data-i18n="s2.signout">Sign out</button>
+    </div>
+    <p class="note" data-i18n="s2.note">Read-only access to To Do (Tasks.Read). A saved sign-in is reused; Sign out deletes it.</p>
+  </section>
+
+  <section class="card" id="s3">
+    <h2><span class="num">3</span><span data-i18n="s3.title">EteSync</span></h2>
+    <p id="etestatus" class="status" role="status"></p>
+    <form id="unlock">
+      <input type="text" name="username" id="eteuser" autocomplete="username" readonly hidden>
+      <label><span data-i18n="s3.password">EteSync password</span>
+        <input type="password" name="password" id="password" autocomplete="current-password" required></label>
+      <div class="row">
+        <button type="submit" class="primary" id="unlockbtn" data-i18n="s3.unlock">Log in and test</button>
+        <button type="button" id="lockbtn" data-i18n="s3.lock">Lock</button>
+      </div>
+    </form>
+    <p class="note" data-i18n="s3.note">The password is sent once to this local server and kept only in its memory: it is cleared when you press Lock, when the server stops, and after 30 minutes without activity.</p>
+  </section>
+
+  <section class="card" id="s4">
+    <h2><span class="num">4</span><span data-i18n="s4.title">Choose</span></h2>
+    <div class="row"><button type="button" id="scan" data-i18n="s4.scan">Read To Do lists</button>
+      <span id="scanmsg" class="msg" role="status"></span></div>
+    <div id="listbox" hidden>
+      <div class="row small"><button type="button" id="selall" class="link" data-i18n="s4.all">all</button>
+        <button type="button" id="selnone" class="link" data-i18n="s4.none">none</button>
+        <button type="button" id="selown" class="link" data-i18n="s4.mine">mine</button>
+        <span><span data-i18n="s4.done">Completed</span>:</span>
+        <button type="button" id="doneall" class="link" data-i18n="s4.all">all</button>
+        <button type="button" id="donenone" class="link" data-i18n="s4.none">none</button></div>
+      <p class="small note" data-i18n="s4.owner_help">Only lists you own are ticked by default.</p>
+      <div class="tablewrap"><table class="lists">
+        <thead><tr><th></th><th data-i18n="s4.list">List</th><th class="n" data-i18n="s4.tasks">Tasks</th>
+          <th class="n" data-i18n="s4.att">Attachments</th><th class="n" data-i18n="s4.done">Completed</th></tr></thead>
+        <tbody id="listrows"></tbody>
+      </table></div>
+    </div>
+    <fieldset class="modes">
+      <legend data-i18n="s4.mode">Mode</legend>
+      <label class="mode"><input type="radio" name="mode" value="merge" checked>
+        <span><strong data-i18n="m.merge">Merge</strong>
+        <small data-i18n="m.merge.help">Adds tasks that are not in EteSync yet and updates tasks this tool imported earlier if they changed in To Do. Everything else stays as it is. Safe to repeat.</small></span></label>
+      <label class="mode"><input type="radio" name="mode" value="overwrite">
+        <span><strong data-i18n="m.overwrite">Overwrite</strong>
+        <small data-i18n="m.overwrite.help">Tasks in the target lists are replaced by the To Do version: those imported earlier, and also tasks with the same title that were added in another way. Tasks without a To Do counterpart are kept.</small></span></label>
+      <label class="mode danger"><input type="radio" name="mode" value="prune">
+        <span><strong><span data-i18n="m.prune">Overwrite and prune</span> <span class="badge bad" data-i18n="m.dangerous">dangerous</span></strong>
+        <small data-i18n="m.prune.help">Overwrite, and also DELETE every task in the target lists that is not in To Do (after a backup). Only when those lists must become an exact copy of To Do.</small></span></label>
+    </fieldset>
+    <label><span data-i18n="s4.prefix">Target prefix (optional)</span>
+      <input id="prefix" value="Test " spellcheck="false" autocapitalize="off">
+      <small data-i18n="s4.prefix.help">With a prefix, everything goes into new EteSync lists named prefix + list name, for a trial run that does not touch your real lists. Empty it for the real migration.</small></label>
+  </section>
+
+  <section class="card" id="s5">
+    <h2><span class="num">5</span><span data-i18n="s5.title">Dry run</span></h2>
+    <p class="help" data-i18n="s5.help">Shows what would be written. Nothing is changed.</p>
+    <div class="row"><button type="button" id="dryrun" class="primary" data-i18n="s5.run">Run dry run</button>
+      <span id="drymsg" class="msg" role="status"></span></div>
+    <div id="dryreport"></div>
+  </section>
+
+  <section class="card" id="s6">
+    <h2><span class="num">6</span><span data-i18n="s6.title">Apply</span></h2>
+    <p class="help" id="applyhint"></p>
+    <div class="row"><button type="button" id="apply" class="primary warn" data-i18n="s6.apply">Apply</button>
+      <span id="applymsg" class="msg" role="status"></span></div>
+    <div id="applyreport"></div>
+  </section>
+
+  <section class="card" id="s7">
+    <h2><span class="num">7</span><span data-i18n="s7.title">Backups</span></h2>
+    <p class="help" data-i18n="s7.help">Every Apply first saves a backup of the EteSync lists it changes. Restore puts them back as they were: first a dry run, then the restore itself.</p>
+    <p id="backupmsg" class="msg" role="status"></p>
+    <ul id="backups" class="backups"></ul>
+  </section>
+  </details>
+
+  <details class="part" id="part-share">
+  <summary><span class="ptitle" data-i18n="part.share">Share lists</span>
+    <span class="psub" data-i18n="part.share.sub">Give other EteSync users access to your task lists</span></summary>
+  <p class="intro" data-i18n="sh.intro">Shares your EteSync task lists with other EteSync users on the same server, for example the house account or family members. They get an invitation and see the list after accepting it. Microsoft To Do is not involved.</p>
+
+  <section class="card" id="sh0">
+    <p id="shstatus" class="status" role="status"></p>
+    <div class="row">
+      <button type="button" id="shrefresh" data-i18n="sh.refresh">Refresh</button>
+      <a href="#s3" id="shgo" class="button" data-i18n="sh.go">Go to step 3</a>
+      <span id="shmsg" class="msg" role="status"></span>
+    </div>
+    <p class="note" id="shmine" hidden><span data-i18n="sh.myfp">Your key fingerprint</span>: <code id="shmyfp" class="fp"></code></p>
+  </section>
+
+  <section class="card" id="sh1">
+    <h2><span class="num">A</span><span data-i18n="sh1.title">Share</span></h2>
+    <label><span data-i18n="sh1.to">With</span>
+      <select id="shto"></select></label>
+    <label id="shotherlabel" hidden><span data-i18n="sh1.other">EteSync user name</span>
+      <input id="shother" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="150"></label>
+    <fieldset class="modes">
+      <legend data-i18n="sh1.level">Access</legend>
+      <label class="mode"><input type="radio" name="shlevel" value="read-write" checked>
+        <span><strong data-i18n="lv.read-write">read-write</strong>
+        <small data-i18n="lv.read-write.help">Can see, add, change and complete tasks.</small></span></label>
+      <label class="mode"><input type="radio" name="shlevel" value="read-only">
+        <span><strong data-i18n="lv.read-only">read-only</strong>
+        <small data-i18n="lv.read-only.help">Can only see the tasks.</small></span></label>
+    </fieldset>
+    <div class="row small"><span><span data-i18n="sh1.lists">Lists</span>:</span>
+      <button type="button" id="shall" class="link" data-i18n="s4.all">all</button>
+      <button type="button" id="shnone" class="link" data-i18n="s4.none">none</button></div>
+    <ul id="shpick" class="pick"></ul>
+    <div class="row">
+      <button type="button" id="shshare" class="primary" data-i18n="sh1.share">Share</button>
+      <span id="shsharemsg" class="msg" role="status"></span>
+    </div>
+    <div id="shresult"></div>
+  </section>
+
+  <section class="card" id="sh2">
+    <h2><span class="num">B</span><span data-i18n="sh2.title">Lists you own</span></h2>
+    <p class="help" data-i18n="sh2.help">Who has access to each of your lists, and the invitations that have not been answered yet.</p>
+    <p id="sh2msg" class="msg" role="status"></p>
+    <div id="showned"></div>
+  </section>
+
+  <section class="card" id="sh3">
+    <h2><span class="num">C</span><span data-i18n="sh3.title">Lists shared with you</span></h2>
+    <p class="help" data-i18n="sh3.help">Lists of other people that you can see. You cannot change who has access; you can leave a list.</p>
+    <p id="sh3msg" class="msg" role="status"></p>
+    <div id="shshared"></div>
+  </section>
+
+  <section class="card" id="sh4">
+    <h2><span class="num">D</span><span data-i18n="sh4.title">Invitations for you</span></h2>
+    <p class="help" data-i18n="sh4.help">The list name is visible after you accept. Compare the fingerprint with the one the sender sees for their own account.</p>
+    <p id="sh4msg" class="msg" role="status"></p>
+    <div id="shincoming"></div>
+  </section>
+  </details>
+</main>
+
+<dialog id="confirm">
+  <form method="dialog" id="confirmform">
+    <h3 id="confirmtitle"></h3>
+    <p id="confirmtext"></p>
+    <div id="confirmextra"></div>
+    <label id="confirmwordlabel"><span data-i18n="c.type">Type APPLY to confirm</span>
+      <input id="confirmword" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <div class="row end">
+      <button type="button" id="confirmcancel" data-i18n="c.cancel">Cancel</button>
+      <button type="submit" id="confirmok" class="primary warn" value="ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<footer class="foot"><span id="version"></span> · <a href="help" target="_blank" rel="noopener noreferrer">README</a></footer>
+</body>
+</html>
